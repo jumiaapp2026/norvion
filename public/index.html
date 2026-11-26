@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Norvion Bulk STK Push Bot</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --accent-hover: #059669;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px 16px;
+    }
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    h1 { font-size: 1.4rem; margin: 0; }
+    .badge {
+      font-size: 0.8rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #064e3b;
+      color: #6ee7b7;
+      border: 1px solid #047857;
+    }
+    .badge.err {
+      background: #7f1d1d;
+      color: #fca5a5;
+      border-color: #b91c1c;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    input, textarea {
+      width: 100%;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 10px 12px;
+      font-size: 0.95rem;
+    }
+    textarea {
+      min-height: 150px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      resize: vertical;
+    }
+    input:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    .hint {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+    }
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 11px 18px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #022c22;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-secondary {
+      background: #334155;
+      color: var(--text);
+    }
+    .btn-danger {
+      background: var(--danger);
+      color: white;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .stat-box {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      text-align: center;
+    }
+    .stat-val { font-size: 1.3rem; font-weight: 700; }
+    .stat-lbl { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--muted); font-weight: 600; }
+    .status-ok { color: #34d399; font-weight: 600; }
+    .status-err { color: #f87171; font-weight: 600; }
+    .status-pending { color: #fbbf24; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Norvion Wallet Top-Up STK Bot</h1>
+      <span id="serverStatus" class="badge">Checking server...</span>
+    </header>
+
+    <div class="card">
+      <div class="grid">
+        <div>
+          <label for="amount">Top-Up Amount (KES)</label>
+          <input type="number" id="amount" value="500" min="1" required />
+        </div>
+        <div>
+          <label for="referencePrefix">Reference Prefix</label>
+          <input type="text" id="referencePrefix" value="TOPUP" />
+        </div>
+        <div>
+          <label for="delayMs">Delay Between Requests (ms)</label>
+          <input type="number" id="delayMs" value="1500" min="300" step="100" />
+        </div>
+      </div>
+
+      <div>
+        <label for="phonesInput">Bulk Mobile Numbers (must start with 254 — one per line or comma-separated)</label>
+        <textarea id="phonesInput" placeholder="254712345678&#10;254722000111&#10;254110222333"></textarea>
+        <div class="hint" id="validationSummary">0 valid 254 numbers detected.</div>
+      </div>
+
+      <div class="actions">
+        <button class="btn-primary" id="startBtn">Start Bulk STK Push</button>
+        <button class="btn-danger" id="stopBtn" disabled>Stop Queue</button>
+        <button class="btn-secondary" id="cleanBtn" type="button">Clean & Deduplicate Numbers</button>
+        <button class="btn-secondary" id="clearLogBtn" type="button">Clear Results</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="stats">
+        <div class="stat-box"><div class="stat-val" id="statTotal">0</div><div class="stat-lbl">Queued</div></div>
+        <div class="stat-box"><div class="stat-val status-ok" id="statSent">0</div><div class="stat-lbl">Sent</div></div>
+        <div class="stat-box"><div class="stat-val status-err" id="statFailed">0</div><div class="stat-lbl">Failed</div></div>
+        <div class="stat-box"><div class="stat-val" id="statRemaining">0</div><div class="stat-lbl">Remaining</div></div>
+      </div>
+
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Phone</th>
+              <th>Reference</th>
+              <th>Status</th>
+              <th>Server / API Response</th>
+            </tr>
+          </thead>
+          <tbody id="resultsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const phonesInput = document.getElementById('phonesInput');
+    const validationSummary = document.getElementById('validationSummary');
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const cleanBtn = document.getElementById('cleanBtn');
+    const clearLogBtn = document.getElementById('clearLogBtn');
+    const resultsBody = document.getElementById('resultsBody');
+    const serverStatus = document.getElementById('serverStatus');
+
+    let isRunning = false;
+    let abortRequested = false;
+
+    async function checkHealth() {
+      try {
+        const res = await fetch('/health');
+        const data = await res.json();
+        if (data.configured) {
+          serverStatus.textContent = 'Server Ready (Credentials Loaded)';
+          serverStatus.className = 'badge';
+        } else {
+          serverStatus.textContent = 'Missing Env Vars on Server';
+          serverStatus.className = 'badge err';
+        }
+      } catch {
+        serverStatus.textContent = 'Server Unreachable';
+        serverStatus.className = 'badge err';
+      }
+    }
+
+    function parseNumbers(rawText) {
+      const tokens = rawText
+        .split(/[\n,;\s]+/)
+        .map((t) => t.trim().replace(/^\+/, ''))
+        .filter(Boolean);
+
+      const valid = [];
+      const invalid = [];
+
+      for (const num of tokens) {
+        if (/^254(7|1)\d{8}$/.test(num)) {
+          valid.push(num);
+        } else {
+          invalid.push(num);
+        }
+      }
+      return { valid, invalid };
+    }
+
+    function updateValidationUI() {
+      const { valid, invalid } = parseNumbers(phonesInput.value);
+      const uniqueValid = [...new Set(valid)];
+      validationSummary.textContent = `${uniqueValid.length} unique valid 254 numbers (${valid.length} total)` +
+        (invalid.length ? ` • ${invalid.length} invalid ignored (must start with 2547... or 2541...)` : '');
+    }
+
+    phonesInput.addEventListener('input', updateValidationUI);
+
+    cleanBtn.addEventListener('click', () => {
+      const { valid } = parseNumbers(phonesInput.value);
+      const unique = [...new Set(valid)];
+      phonesInput.value = unique.join('\n');
+      updateValidationUI();
+    });
+
+    clearLogBtn.addEventListener('click', () => {
+      resultsBody.innerHTML = '';
+      document.getElementById('statTotal').textContent = '0';
+      document.getElementById('statSent').textContent = '0';
+      document.getElementById('statFailed').textContent = '0';
+      document.getElementById('statRemaining').textContent = '0';
+    });
+
+    stopBtn.addEventListener('click', () => {
+      abortRequested = true;
+      stopBtn.disabled = true;
+    });
+
+    startBtn.addEventListener('click', async () => {
+      const { valid } = parseNumbers(phonesInput.value);
+      const queue = [...new Set(valid)];
+      const amount = Number(document.getElementById('amount').value);
+      const referencePrefix = document.getElementById('referencePrefix').value.trim() || 'TOPUP';
+      const delayMs = Math.max(300, Number(document.getElementById('delayMs').value) || 1500);
+
+      if (queue.length === 0) {
+        alert('Please enter at least one valid phone number starting with 254.');
+        return;
+      }
+      if (!amount || amount <= 0) {
+        alert('Please enter a valid top-up amount.');
+        return;
+      }
+
+      isRunning = true;
+      abortRequested = false;
+      startBtn.disabled = true;
+      stopBtn.disabled = false;
+      resultsBody.innerHTML = '';
+
+      let sent = 0;
+      let failed = 0;
+
+      document.getElementById('statTotal').textContent = queue.length;
+      document.getElementById('statSent').textContent = '0';
+      document.getElementById('statFailed').textContent = '0';
+      document.getElementById('statRemaining').textContent = queue.length;
+
+      for (let i = 0; i < queue.length; i++) {
+        if (abortRequested) break;
+
+        const phone = queue[i];
+        const row = document.createElement('tr');
+        row.innerHTML = `
+          <td>${i + 1}</td>
+          <td>${phone}</td>
+          <td class="ref-cell">...</td>
+          <td class="status-cell status-pending">Sending...</td>
+          <td class="msg-cell">Waiting for Norvion API...</td>
+        `;
+        resultsBody.prepend(row);
+
+        try {
+          const res = await fetch('/api/stk-push', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              phone,
+              amount,
+              referencePrefix,
+              index: i + 1,
+            }),
+          });
+
+          const data = await res.json();
+          row.querySelector('.ref-cell').textContent = data.reference || '-';
+
+          if (res.ok && data.success) {
+            sent++;
+            row.querySelector('.status-cell').textContent = 'STK Sent';
+            row.querySelector('.status-cell').className = 'status-cell status-ok';
+            row.querySelector('.msg-cell').textContent = JSON.stringify(data.data);
+          } else {
+            failed++;
+            row.querySelector('.status-cell').textContent = `Failed (${res.status})`;
+            row.querySelector('.status-cell').className = 'status-cell status-err';
+            row.querySelector('.msg-cell').textContent = data.error || JSON.stringify(data.details || data);
+          }
+        } catch (err) {
+          failed++;
+          row.querySelector('.status-cell').textContent = 'Network Error';
+          row.querySelector('.status-cell').className = 'status-cell status-err';
+          row.querySelector('.msg-cell').textContent = err.message;
+        }
+
+        document.getElementById('statSent').textContent = sent;
+        document.getElementById('statFailed').textContent = failed;
+        document.getElementById('statRemaining').textContent = queue.length - (i + 1);
+
+        if (i < queue.length - 1 && !abortRequested) {
+          await new Promise((r) => setTimeout(r, delayMs));
+        }
+      }
+
+      isRunning = false;
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+    });
+
+    checkHealth();
+  </script>
+</body>
+</html>
