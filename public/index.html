@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Norvion STK Push Bot (30/min)</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #e2e8f0; padding: 24px; }
+    .container { max-width: 860px; margin: 0 auto; background: #1e293b; border-radius: 12px; padding: 24px; box-shadow: 0 10px 30px rgba(0,0,0,0.4); }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    .sub { color: #94a3b8; font-size: 13px; margin-bottom: 20px; }
+    label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 6px; color: #cbd5e1; }
+    textarea, input { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-size: 14px; }
+    textarea { min-height: 150px; resize: vertical; font-family: monospace; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .actions { display: flex; gap: 10px; margin-top: 16px; }
+    button { flex: 1; padding: 12px; border: none; border-radius: 8px; font-weight: 700; font-size: 14px; cursor: pointer; }
+    .btn-start { background: #22c55e; color: #052e16; }
+    .btn-start:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
+    .btn-stop { background: #ef4444; color: #fff; }
+    .btn-stop:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
+    .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 20px; }
+    .stat { background: #0f172a; padding: 12px; border-radius: 8px; text-align: center; border: 1px solid #334155; }
+    .stat .num { font-size: 18px; font-weight: 700; }
+    .stat .lbl { font-size: 11px; color: #94a3b8; text-transform: uppercase; margin-top: 4px; }
+    .progress-wrap { background: #0f172a; border-radius: 999px; height: 10px; overflow: hidden; margin-top: 14px; border: 1px solid #334155; }
+    .progress-bar { background: #22c55e; height: 100%; width: 0%; transition: width 0.3s ease; }
+    .logs { margin-top: 18px; background: #020617; border: 1px solid #334155; border-radius: 8px; padding: 12px; height: 260px; overflow-y: auto; font-family: monospace; font-size: 12px; line-height: 1.5; }
+    .log-success { color: #4ade80; }
+    .log-error { color: #f87171; }
+    .log-warn { color: #fbbf24; }
+    .log-info { color: #93c5fd; }
+    @media (max-width: 720px) { .stats { grid-template-columns: repeat(2, 1fr); } .row { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Norvion STK Push Bot</h1>
+    <div class="sub">Rate-limited to <strong>30 requests/minute</strong> (2s gap) &bull; Rotates <code>account_id:secret_key</code> every 10 requests</div>
+
+    <label for="phones">Phone Numbers (one per line, or comma-separated — accepts 07..., 7..., 254...)</label>
+    <textarea id="phones" placeholder="0712345678&#10;254722000111&#10;711222333"></textarea>
+
+    <div class="row">
+      <div>
+        <label for="amount">Amount (KES)</label>
+        <input type="number" id="amount" value="100" min="1" max="250000" />
+      </div>
+      <div>
+        <label for="reference">Reference Prefix</label>
+        <input type="text" id="reference" value="INV" maxlength="80" />
+      </div>
+    </div>
+
+    <label for="callback">Callback URL (optional override)</label>
+    <input type="url" id="callback" placeholder="https://your-service-name.onrender.com/mpesa/result" />
+
+    <div class="actions">
+      <button class="btn-start" id="startBtn" onclick="startBatch()">Start Batch</button>
+      <button class="btn-stop" id="stopBtn" onclick="stopBatch()" disabled>Stop</button>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="num" id="sStatus">idle</div><div class="lbl">Status</div></div>
+      <div class="stat"><div class="num" id="sProcessed">0 / 0</div><div class="lbl">Processed</div></div>
+      <div class="stat"><div class="num" id="sSuccess" style="color:#4ade80">0</div><div class="lbl">Success</div></div>
+      <div class="stat"><div class="num" id="sFailed" style="color:#f87171">0</div><div class="lbl">Failed</div></div>
+      <div class="stat"><div class="num" id="sSlot">-</div><div class="lbl">Cred Slot</div></div>
+    </div>
+
+    <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+    <div class="logs" id="logs">Ready. Enter numbers above and click Start Batch.</div>
+  </div>
+
+  <script>
+    async function startBatch() {
+      const phones = document.getElementById("phones").value;
+      const amount = Number(document.getElementById("amount").value);
+      const reference = document.getElementById("reference").value;
+      const callback_url = document.getElementById("callback").value;
+
+      const res = await fetch("/api/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phones, amount, reference, callback_url }),
+      });
+      const data = await res.json();
+      if (!res.ok) alert(data.error || "Failed to start batch");
+      pollStatus();
+    }
+
+    async function stopBatch() {
+      await fetch("/api/stop", { method: "POST" });
+      pollStatus();
+    }
+
+    async function pollStatus() {
+      try {
+        const res = await fetch("/api/status");
+        const job = await res.json();
+
+        document.getElementById("sStatus").textContent = job.status;
+        document.getElementById("sProcessed").textContent = `${job.processed} / ${job.total}`;
+        document.getElementById("sSuccess").textContent = job.succeeded;
+        document.getElementById("sFailed").textContent = job.failed;
+        document.getElementById("sSlot").textContent = `${job.activeSlot} (${job.requestsOnCurrentSlot}/${job.rotateEvery})`;
+
+        const pct = job.total > 0 ? Math.round((job.processed / job.total) * 100) : 0;
+        document.getElementById("progressBar").style.width = `${pct}%`;
+
+        const running = job.status === "running";
+        document.getElementById("startBtn").disabled = running;
+        document.getElementById("stopBtn").disabled = !running;
+
+        if (job.logs && job.logs.length > 0) {
+          const logsEl = document.getElementById("logs");
+          logsEl.innerHTML = job.logs
+            .map((l) => {
+              const t = l.timestamp.split("T")[1].slice(0, 8);
+              const meta = l.meta ? " " + JSON.stringify(l.meta) : "";
+              return `<div class="log-${l.level}">[${t}] [${l.level.toUpperCase()}] ${escapeHtml(l.message + meta)}</div>`;
+            })
+            .join("");
+          logsEl.scrollTop = logsEl.scrollHeight;
+        }
+      } catch (e) {
+        console.error("Status poll failed:", e);
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (m) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[m]);
+    }
+
+    setInterval(pollStatus, 1500);
+    pollStatus();
+  </script>
+</body>
+</html>
