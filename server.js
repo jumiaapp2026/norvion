@@ -12,8 +12,8 @@ app.use(express.static(path.join(__dirname, "public")));
 const NORVION_CALLBACK_URL = process.env.NORVION_CALLBACK_URL || "";
 const PORT = process.env.PORT || 3000;
 
-// Rate limit: 12 requests per minute = 1 request every 5000ms
-const DELAY_MS = 5000;
+// Rate limit: 25 requests per minute = 1 request every 2500ms
+const DELAY_MS = 2500;
 const ROTATE_EVERY = Math.max(1, Number(process.env.NORVION_ROTATE_EVERY || 10));
 
 function parseCredPair(raw, slot) {
