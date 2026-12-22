@@ -1,0 +1,16 @@
+{
+  "name": "norvion-stk-bot",
+  "version": "1.1.0",
+  "description": "Rate-limited Norvion STK Push batch sender (30 req/min) with combined account:secret rotation every 10 requests",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
